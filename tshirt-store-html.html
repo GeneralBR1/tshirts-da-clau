@@ -1,677 +1,276 @@
-import { useState, useEffect, useCallback } from "react";
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>TShirt Store Pro</title>
 
-/* ── CONSTANTS ─────────────────────────────────────────────── */
-const ADMIN_CREDS = { user: "admin", pass: "tshirt2024" };
-const ALL_SIZES   = ["P", "M", "G", "GG", "G1", "G2"];
+<style>
+body {
+  margin:0;
+  background:#0a0a0a;
+  color:#fff;
+  font-family:Arial;
+}
 
-const DEFAULT_PRODUCTS = [
-  { id:"p1", name:"Classic Black Essential", description:"Camiseta básica preta premium, 100% algodão penteado. Conforto e estilo para o dia a dia.", price:59.90, images:["https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&q=80","https://images.unsplash.com/photo-1503341733017-1901578f9f1e?w=600&q=80"], availableSizes:["P","M","G","GG"], category:"Básico", active:true },
-  { id:"p2", name:"White Oversized Drop", description:"Camiseta oversized branca, corte moderno e despojado. Perfeito para looks casuais e urbanos.", price:79.90, images:["https://images.unsplash.com/photo-1618354691373-d851c5c3a990?w=600&q=80"], availableSizes:["M","G","GG","G1"], category:"Oversized", active:true },
-  { id:"p3", name:"Vintage Graphic Tee", description:"Camiseta com estampa vintage exclusiva. Arte original, edição limitada. Cada peça é única.", price:89.90, images:["https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=600&q=80"], availableSizes:["P","M","G"], category:"Estampada", active:true },
-  { id:"p4", name:"Sport Performance", description:"Camiseta esportiva dry-fit, tecnologia de absorção de umidade. Ideal para treinos intensos.", price:69.90, images:["https://images.unsplash.com/photo-1529374255404-311a2a4f1fd9?w=600&q=80"], availableSizes:["P","M","G","GG","G1","G2"], category:"Esportivo", active:true },
-  { id:"p5", name:"Street Culture Drop", description:"Camiseta streetwear com design exclusivo. Peça de colecionador, cores e estampas únicas.", price:99.90, images:["https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?w=600&q=80"], availableSizes:["M","G","GG"], category:"Streetwear", active:true },
-  { id:"p6", name:"Minimalist Grey", description:"Camiseta cinza minimalista, tecido premium. Para quem valoriza o simples e o elegante no dia a dia.", price:64.90, images:["https://images.unsplash.com/photo-1562157873-818bc0726f68?w=600&q=80"], availableSizes:["P","M","G","G1","G2"], category:"Básico", active:true },
+header {
+  background:#111;
+  padding:15px;
+  display:flex;
+  justify-content:space-between;
+}
+
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:15px;
+  padding:20px;
+}
+
+.card {
+  background:#111;
+  border:1px solid #222;
+  border-radius:10px;
+  overflow:hidden;
+  cursor:pointer;
+}
+
+.card img {
+  width:100%;
+  height:200px;
+  object-fit:cover;
+}
+
+.price {
+  color:#AAFF00;
+}
+
+button {
+  padding:10px;
+  border:none;
+  cursor:pointer;
+}
+
+.primary { background:#AAFF00; }
+.danger { background:#ff4444; color:#fff; }
+
+.modal {
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.9);
+  display:none;
+  justify-content:center;
+  align-items:center;
+}
+
+.modal-box {
+  background:#111;
+  padding:20px;
+  width:320px;
+}
+
+input, select {
+  width:100%;
+  padding:8px;
+  margin:5px 0;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>👕 TShirt Store</h2>
+  <button onclick="openAdmin()">⚙️ Admin</button>
+</header>
+
+<div id="store" class="grid"></div>
+
+<!-- MODAL PRODUTO -->
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <h3 id="m-name"></h3>
+    <p id="m-price"></p>
+
+    <select id="m-size">
+      <option value="">Tamanho</option>
+      <option>P</option>
+      <option>M</option>
+      <option>G</option>
+      <option>GG</option>
+    </select>
+
+    <input id="m-client" placeholder="Seu nome">
+
+    <button class="primary" onclick="order()">Comprar</button>
+    <button onclick="closeModal()">Fechar</button>
+  </div>
+</div>
+
+<!-- ADMIN -->
+<div class="modal" id="admin">
+  <div class="modal-box">
+    <h3>Login Admin</h3>
+    <input id="user" placeholder="Usuário">
+    <input id="pass" type="password" placeholder="Senha">
+    <button onclick="login()">Entrar</button>
+  </div>
+</div>
+
+<!-- PAINEL -->
+<div class="modal" id="panel">
+  <div class="modal-box" style="width:600px">
+    <h3>Painel</h3>
+
+    <h4>Produtos</h4>
+    <div id="prod-list"></div>
+
+    <input id="p-name" placeholder="Nome">
+    <input id="p-price" placeholder="Preço">
+    <input id="p-img" placeholder="Imagem URL">
+
+    <button class="primary" onclick="addProduct()">Adicionar</button>
+
+    <h4>Pedidos</h4>
+    <div id="orders"></div>
+
+    <button onclick="closePanel()">Fechar</button>
+  </div>
+</div>
+
+<script>
+let products = JSON.parse(localStorage.getItem("products")) || [
+  {id:1,name:"Camiseta Preta",price:59,img:"https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600"},
+  {id:2,name:"Camiseta Branca",price:79,img:"https://images.unsplash.com/photo-1618354691373-d851c5c3a990?w=600"}
 ];
 
-/* ── STORAGE HELPERS ─────────────────────────────────────────── */
-async function dbGet(key) {
-  try {
-    const r = await window.storage.get(key);
-    return r ? JSON.parse(r.value) : null;
-  } catch {
-    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; }
-  }
-}
-async function dbSet(key, val) {
-  try { await window.storage.set(key, JSON.stringify(val)); } catch {}
-  try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+let orders = JSON.parse(localStorage.getItem("orders")) || [];
+
+let selected = null;
+
+function save() {
+  localStorage.setItem("products", JSON.stringify(products));
+  localStorage.setItem("orders", JSON.stringify(orders));
 }
 
-/* ── STATUS BADGE ─────────────────────────────────────────────── */
-function StatusBadge({ status }) {
-  const map = {
-    pendente:  { bg:"rgba(255,184,0,.15)",  color:"#FFB800", border:"rgba(255,184,0,.35)",  label:"⏳ Pendente"  },
-    expedido:  { bg:"rgba(0,212,170,.15)",  color:"#00D4AA", border:"rgba(0,212,170,.35)",  label:"✅ Expedido"  },
-    cancelado: { bg:"rgba(255,68,68,.15)",  color:"#FF4444", border:"rgba(255,68,68,.35)",  label:"❌ Cancelado" },
-  };
-  const c = map[status] || map.pendente;
-  return <span style={{padding:"3px 12px",borderRadius:"99px",fontSize:"12px",fontWeight:700,background:c.bg,color:c.color,border:`1px solid ${c.border}`}}>{c.label}</span>;
+function render() {
+  const el = document.getElementById("store");
+  el.innerHTML = "";
+
+  products.forEach(p=>{
+    el.innerHTML += `
+      <div class="card" onclick="openProd(${p.id})">
+        <img src="${p.img}">
+        <div style="padding:10px">
+          <h3>${p.name}</h3>
+          <div class="price">R$ ${p.price}</div>
+        </div>
+      </div>
+    `;
+  });
 }
 
-/* ══════════════════════════════════════════════════════════════
-   MAIN APP
-══════════════════════════════════════════════════════════════ */
-export default function App() {
-  /* ── State ── */
-  const [view,        setView]        = useState("store");
-  const [products,    setProducts]    = useState([]);
-  const [orders,      setOrders]      = useState([]);
-  const [config,      setConfig]      = useState({ storeName:"TShirt Store", whatsapp:"" });
-  const [loaded,      setLoaded]      = useState(false);
-
-  // Store
-  const [selProd,     setSelProd]     = useState(null);
-  const [selSize,     setSelSize]     = useState(null);
-  const [imgIdx,      setImgIdx]      = useState(0);
-  const [step,        setStep]        = useState(null); // null|form|success
-  const [custName,    setCustName]    = useState("");
-  const [custPhone,   setCustPhone]   = useState("");
-  const [filterCat,   setFilterCat]  = useState("Todos");
-  const [searchQ,     setSearchQ]     = useState("");
-
-  // Admin
-  const [adminUser,   setAdminUser]   = useState("");
-  const [adminPass,   setAdminPass]   = useState("");
-  const [adminErr,    setAdminErr]    = useState("");
-  const [adminOk,     setAdminOk]     = useState(false);
-  const [tab,         setTab]         = useState("dashboard");
-  const [showPForm,   setShowPForm]   = useState(false);
-  const [editProd,    setEditProd]    = useState(null);
-  const [pForm,       setPForm]       = useState({});
-  const [cfgEdit,     setCfgEdit]     = useState(false);
-  const [cfgForm,     setCfgForm]     = useState({});
-  const [orderFilter, setOrderFilter] = useState("todos");
-
-  /* ── Load from DB ── */
-  useEffect(() => {
-    (async () => {
-      const p = await dbGet("ts_products"); setProducts(p || DEFAULT_PRODUCTS);
-      const o = await dbGet("ts_orders");   if (o) setOrders(o);
-      const c = await dbGet("ts_config");   if (c) setConfig(c);
-      setLoaded(true);
-    })();
-    injectCSS();
-  }, []);
-
-  const saveProducts = useCallback(async p => { setProducts(p); await dbSet("ts_products", p); }, []);
-  const saveOrders   = useCallback(async o => { setOrders(o);   await dbSet("ts_orders",   o); }, []);
-  const saveConfig   = useCallback(async c => { setConfig(c);   await dbSet("ts_config",   c); }, []);
-
-  /* ── Store actions ── */
-  const openProd  = p => { setSelProd(p); setSelSize(null); setImgIdx(0); setStep(null); };
-  const closeProd = () => { setSelProd(null); setStep(null); };
-
-  const placeOrder = () => { if (!selSize) return; setCustName(""); setCustPhone(""); setStep("form"); };
-
-  const confirmOrder = () => {
-    if (!custName.trim()) return;
-    const order = {
-      id: Date.now().toString(),
-      productId:    selProd.id,
-      productName:  selProd.name,
-      productImage: selProd.images?.[0] || "",
-      category:     selProd.category,
-      size:         selSize,
-      customerName: custName.trim(),
-      customerPhone:custPhone.trim(),
-      price:        selProd.price,
-      date:         new Date().toISOString(),
-      status:       "pendente",
-    };
-    saveOrders([order, ...orders]);
-    const wn  = (config.whatsapp || "").replace(/\D/g,"");
-    const msg = `🛍️ *NOVO PEDIDO - ${config.storeName || "TShirt Store"}*\n━━━━━━━━━━━━━━━━━━\n👤 *Cliente:* ${order.customerName}${order.customerPhone?`\n📱 *Contato:* ${order.customerPhone}`:""}\n━━━━━━━━━━━━━━━━━━\n👕 *Produto:* ${order.productName}\n📏 *Tamanho:* ${order.size}\n💰 *Valor:* R$ ${order.price.toFixed(2)}\n━━━━━━━━━━━━━━━━━━\n📸 Foto: ${order.productImage}\n━━━━━━━━━━━━━━━━━━\n✅ Pedido confirmado!\n🗓️ ${new Date().toLocaleString("pt-BR")}`;
-    const url = wn ? `https://wa.me/${wn}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    window.open(url, "_blank");
-    setStep("success");
-  };
-
-  /* ── Admin actions ── */
-  const doLogin = () => {
-    if (adminUser === ADMIN_CREDS.user && adminPass === ADMIN_CREDS.pass) {
-      setAdminOk(true); setAdminErr(""); setView("admin");
-    } else { setAdminErr("Usuário ou senha incorretos"); }
-  };
-
-  const updateStatus = (id, status) => saveOrders(orders.map(o => o.id===id ? {...o,status} : o));
-  const delOrder     = id => { if (confirm("Excluir pedido?")) saveOrders(orders.filter(o=>o.id!==id)); };
-  const delProduct   = id => { if (confirm("Excluir produto?")) saveProducts(products.filter(p=>p.id!==id)); };
-
-  const openPF = (prod=null) => {
-    setEditProd(prod);
-    setPForm(prod
-      ? {...prod, imagesText:(prod.images||[]).join("\n"), availableSizes:[...(prod.availableSizes||[])]}
-      : {name:"",description:"",price:"",imagesText:"",availableSizes:[],category:"",active:true});
-    setShowPForm(true);
-  };
-
-  const savePF = () => {
-    const prod = {
-      ...pForm,
-      id:             editProd ? editProd.id : Date.now().toString(),
-      price:          parseFloat(pForm.price)||0,
-      images:         (pForm.imagesText||"").split("\n").map(s=>s.trim()).filter(Boolean),
-      availableSizes: pForm.availableSizes||[],
-      active:         pForm.active !== false,
-    };
-    saveProducts(editProd ? products.map(p=>p.id===editProd.id?prod:p) : [...products,prod]);
-    setShowPForm(false);
-  };
-
-  const togglePSize = s => {
-    const cur = pForm.availableSizes||[];
-    setPForm({...pForm, availableSizes: cur.includes(s) ? cur.filter(x=>x!==s) : [...cur,s]});
-  };
-
-  /* ── Derived data ── */
-  const cats = ["Todos", ...new Set(products.map(p=>p.category).filter(Boolean))];
-  const displayed = products
-    .filter(p => p.active !== false)
-    .filter(p => filterCat==="Todos" || p.category===filterCat)
-    .filter(p => !searchQ || p.name.toLowerCase().includes(searchQ.toLowerCase()) || (p.description||"").toLowerCase().includes(searchQ.toLowerCase()));
-
-  const filteredOrders = orderFilter==="todos" ? orders : orders.filter(o=>o.status===orderFilter);
-
-  const stats = {
-    total:   orders.length,
-    pending: orders.filter(o=>o.status==="pendente").length,
-    shipped: orders.filter(o=>o.status==="expedido").length,
-    canceled:orders.filter(o=>o.status==="cancelado").length,
-    revenue: orders.filter(o=>o.status!=="cancelado").reduce((s,o)=>s+(o.price||0),0),
-  };
-
-  /* ── Inline style helpers ── */
-  const S = {
-    overlay: { position:"fixed",inset:0,background:"rgba(0,0,0,.88)",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",backdropFilter:"blur(6px)" },
-    modal:   { background:"#141414",borderRadius:"20px",maxWidth:"860px",width:"100%",maxHeight:"90vh",overflowY:"auto",border:"1px solid #242424",position:"relative" },
-    card:    { background:"#141414",borderRadius:"14px",border:"1px solid #1e1e1e",padding:"20px" },
-    input:   { width:"100%",padding:"12px 16px",background:"#1c1c1c",border:"1px solid #2e2e2e",borderRadius:"10px",color:"#fff",fontSize:"14px",outline:"none",fontFamily:"'DM Sans',sans-serif" },
-    label:   { display:"block",marginBottom:"6px",color:"#666",fontSize:"12px",fontWeight:600,letterSpacing:".8px",textTransform:"uppercase" },
-    btn:     (v="primary") => ({
-      padding:"12px 24px",borderRadius:"10px",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontWeight:700,fontSize:"14px",transition:"all .15s",letterSpacing:".3px",
-      ...(v==="primary"   ? {background:"#AAFF00",color:"#000"} :
-          v==="secondary" ? {background:"transparent",color:"#fff",border:"1px solid #2e2e2e"} :
-          v==="danger"    ? {background:"transparent",color:"#FF5555",border:"1px solid #FF5555"} :
-                            {background:"#222",color:"#fff"}),
-    }),
-  };
-
-  if (!loaded) return (
-    <div style={{minHeight:"100vh",background:"#0a0a0a",display:"flex",alignItems:"center",justifyContent:"center"}}>
-      <div style={{color:"#AAFF00",fontFamily:"'Bebas Neue',sans-serif",fontSize:"32px",letterSpacing:"4px"}}>CARREGANDO...</div>
-    </div>
-  );
-
-  /* ═══════════════════════════════════
-     ADMIN LOGIN
-  ═══════════════════════════════════ */
-  if (view==="admin-login" && !adminOk) return (
-    <div style={{minHeight:"100vh",background:"#0a0a0a",display:"flex",alignItems:"center",justifyContent:"center",padding:"24px",fontFamily:"'DM Sans',sans-serif"}}>
-      <div style={{...S.card,width:"100%",maxWidth:"420px"}}>
-        <div style={{textAlign:"center",marginBottom:"36px"}}>
-          <div style={{width:"64px",height:"64px",background:"#AAFF0020",borderRadius:"16px",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px",fontSize:"28px"}}>🔐</div>
-          <h1 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"38px",letterSpacing:"3px",color:"#AAFF00",margin:0}}>ADMIN PANEL</h1>
-          <p style={{color:"#444",fontSize:"13px",marginTop:"6px"}}>Acesso restrito à administração</p>
-        </div>
-        <div style={{marginBottom:"16px"}}>
-          <label style={S.label}>Usuário</label>
-          <input style={S.input} value={adminUser} onChange={e=>setAdminUser(e.target.value)} placeholder="admin" onKeyDown={e=>e.key==="Enter"&&doLogin()} />
-        </div>
-        <div style={{marginBottom:"24px"}}>
-          <label style={S.label}>Senha</label>
-          <input style={S.input} type="password" value={adminPass} onChange={e=>setAdminPass(e.target.value)} placeholder="••••••••" onKeyDown={e=>e.key==="Enter"&&doLogin()} />
-        </div>
-        {adminErr && <div style={{color:"#FF5555",fontSize:"13px",textAlign:"center",marginBottom:"16px",background:"rgba(255,85,85,.1)",padding:"10px",borderRadius:"8px"}}>{adminErr}</div>}
-        <button style={{...S.btn("primary"),width:"100%",padding:"14px",fontSize:"16px",marginBottom:"12px"}} onClick={doLogin}>ENTRAR</button>
-        <button style={{...S.btn("secondary"),width:"100%"}} onClick={()=>setView("store")}>← Voltar à Loja</button>
-      </div>
-    </div>
-  );
-
-  /* ═══════════════════════════════════
-     ADMIN PANEL
-  ═══════════════════════════════════ */
-  if (view==="admin" && adminOk) return (
-    <div style={{minHeight:"100vh",background:"#0a0a0a",fontFamily:"'DM Sans',sans-serif",color:"#fff"}}>
-      {/* Header */}
-      <div style={{background:"#111",borderBottom:"1px solid #1e1e1e",padding:"0 24px",height:"60px",display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:50}}>
-        <div style={{display:"flex",alignItems:"center",gap:"16px"}}>
-          <span style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"24px",letterSpacing:"3px",color:"#AAFF00"}}>ADMIN</span>
-          <span style={{color:"#222",fontSize:"20px"}}>│</span>
-          <span style={{color:"#555",fontSize:"14px"}}>{config.storeName}</span>
-        </div>
-        <div style={{display:"flex",gap:"8px"}}>
-          <button style={{...S.btn("secondary"),padding:"8px 16px",fontSize:"13px"}} onClick={()=>setView("store")}>🛍️ Ver Loja</button>
-          <button style={{...S.btn("secondary"),padding:"8px 16px",fontSize:"13px"}} onClick={()=>{setAdminOk(false);setView("store");}}>Sair</button>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div style={{background:"#111",borderBottom:"1px solid #1a1a1a",padding:"0 24px",display:"flex",gap:"4px",overflowX:"auto"}}>
-        {[["dashboard","📊 Dashboard"],["orders","📦 Pedidos"],["products","👕 Produtos"],["settings","⚙️ Configurações"]].map(([t,l])=>(
-          <button key={t} onClick={()=>setTab(t)} style={{padding:"14px 20px",background:"none",border:"none",borderBottom:`2px solid ${tab===t?"#AAFF00":"transparent"}`,color:tab===t?"#AAFF00":"#555",fontFamily:"'DM Sans',sans-serif",fontWeight:700,fontSize:"14px",cursor:"pointer",whiteSpace:"nowrap",transition:"color .15s"}}>
-            {l}
-          </button>
-        ))}
-      </div>
-
-      <div style={{padding:"28px",maxWidth:"1200px",margin:"0 auto"}}>
-
-        {/* DASHBOARD */}
-        {tab==="dashboard" && <>
-          <h2 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"36px",letterSpacing:"2px",marginBottom:"24px"}}>DASHBOARD</h2>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:"16px",marginBottom:"36px"}}>
-            {[
-              {l:"Total de Pedidos", v:stats.total,  icon:"📦", c:"#AAFF00"},
-              {l:"Pendentes",        v:stats.pending, icon:"⏳", c:"#FFB800"},
-              {l:"Expedidos",        v:stats.shipped, icon:"✅", c:"#00D4AA"},
-              {l:"Cancelados",       v:stats.canceled,icon:"❌", c:"#FF5555"},
-              {l:"Faturamento",      v:`R$ ${stats.revenue.toFixed(2)}`, icon:"💰", c:"#AAFF00"},
-            ].map(({l,v,icon,c})=>(
-              <div key={l} style={{...S.card,textAlign:"center"}}>
-                <div style={{fontSize:"28px",marginBottom:"8px"}}>{icon}</div>
-                <div style={{fontSize:"28px",fontFamily:"'Bebas Neue',sans-serif",color:c,letterSpacing:"1px"}}>{v}</div>
-                <div style={{color:"#444",fontSize:"12px",marginTop:"4px",fontWeight:600}}>{l}</div>
-              </div>
-            ))}
-          </div>
-
-          <h3 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"24px",letterSpacing:"1px",color:"#444",marginBottom:"16px"}}>ÚLTIMOS PEDIDOS</h3>
-          {orders.length===0
-            ? <div style={{...S.card,textAlign:"center",color:"#333",padding:"48px",fontSize:"15px"}}>📭 Nenhum pedido ainda</div>
-            : <div style={{...S.card,overflow:"auto"}}>
-                <table style={{width:"100%",borderCollapse:"collapse",minWidth:"600px"}}>
-                  <thead><tr style={{borderBottom:"1px solid #222"}}>
-                    {["Cliente","Produto","Tam.","Valor","Data","Status"].map(h=>(
-                      <th key={h} style={{padding:"12px 14px",textAlign:"left",color:"#444",fontSize:"11px",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase"}}>{h}</th>
-                    ))}
-                  </tr></thead>
-                  <tbody>
-                    {orders.slice(0,8).map(o=>(
-                      <tr key={o.id} style={{borderBottom:"1px solid #1a1a1a"}}>
-                        <td style={{padding:"12px 14px",fontWeight:600}}>{o.customerName}</td>
-                        <td style={{padding:"12px 14px",color:"#666",fontSize:"13px"}}>{o.productName}</td>
-                        <td style={{padding:"12px 14px"}}><span style={{background:"#1e1e1e",padding:"3px 10px",borderRadius:"6px",fontSize:"12px",fontWeight:700}}>{o.size}</span></td>
-                        <td style={{padding:"12px 14px",color:"#AAFF00",fontWeight:700}}>R$ {(o.price||0).toFixed(2)}</td>
-                        <td style={{padding:"12px 14px",color:"#444",fontSize:"12px"}}>{new Date(o.date).toLocaleDateString("pt-BR")}</td>
-                        <td style={{padding:"12px 14px"}}><StatusBadge status={o.status}/></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-          }
-        </>}
-
-        {/* ORDERS */}
-        {tab==="orders" && <>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px",flexWrap:"wrap",gap:"12px"}}>
-            <h2 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"36px",letterSpacing:"2px",margin:0}}>PEDIDOS</h2>
-            <div style={{display:"flex",gap:"8px"}}>
-              {[["todos","Todos"],["pendente","Pendentes"],["expedido","Expedidos"],["cancelado","Cancelados"]].map(([v,l])=>(
-                <button key={v} onClick={()=>setOrderFilter(v)} style={{padding:"8px 16px",borderRadius:"99px",border:`1px solid ${orderFilter===v?"#AAFF00":"#222"}`,background:orderFilter===v?"#AAFF00":"transparent",color:orderFilter===v?"#000":"#555",fontSize:"13px",fontWeight:700,cursor:"pointer",transition:"all .15s",fontFamily:"'DM Sans',sans-serif"}}>{l}</button>
-              ))}
-            </div>
-          </div>
-          {filteredOrders.length===0
-            ? <div style={{...S.card,textAlign:"center",color:"#333",padding:"64px"}}>
-                <div style={{fontSize:"48px",marginBottom:"12px"}}>📭</div>
-                <p>Nenhum pedido nesta categoria</p>
-              </div>
-            : <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
-                {filteredOrders.map(o=>(
-                  <div key={o.id} style={{...S.card,display:"flex",gap:"16px",alignItems:"flex-start",flexWrap:"wrap"}}>
-                    {o.productImage && <img src={o.productImage} alt="" style={{width:"76px",height:"76px",objectFit:"cover",borderRadius:"10px",flexShrink:0}}/>}
-                    <div style={{flex:1,minWidth:"200px"}}>
-                      <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"4px",flexWrap:"wrap"}}>
-                        <span style={{fontWeight:700,fontSize:"16px"}}>{o.customerName}</span>
-                        {o.customerPhone && <span style={{color:"#555",fontSize:"12px"}}>📱 {o.customerPhone}</span>}
-                      </div>
-                      <div style={{color:"#666",fontSize:"13px",marginBottom:"6px"}}>{o.productName} · Tam. <strong style={{color:"#fff"}}>{o.size}</strong></div>
-                      <div style={{display:"flex",alignItems:"center",gap:"12px",flexWrap:"wrap"}}>
-                        <span style={{color:"#AAFF00",fontWeight:700}}>R$ {(o.price||0).toFixed(2)}</span>
-                        <span style={{color:"#333",fontSize:"11px"}}>{new Date(o.date).toLocaleString("pt-BR")}</span>
-                        <StatusBadge status={o.status}/>
-                      </div>
-                    </div>
-                    <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
-                      {o.status!=="expedido"  && <button onClick={()=>updateStatus(o.id,"expedido")}  style={{...S.btn("secondary"),padding:"7px 12px",fontSize:"12px"}}>✅ Expedir</button>}
-                      {o.status!=="pendente"  && <button onClick={()=>updateStatus(o.id,"pendente")}  style={{...S.btn("secondary"),padding:"7px 12px",fontSize:"12px"}}>↩️ Pendente</button>}
-                      {o.status!=="cancelado" && <button onClick={()=>updateStatus(o.id,"cancelado")} style={{...S.btn("danger"),  padding:"7px 12px",fontSize:"12px"}}>❌ Cancelar</button>}
-                      <button onClick={()=>delOrder(o.id)} style={{...S.btn("danger"),padding:"7px 12px",fontSize:"12px"}}>🗑️</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-          }
-        </>}
-
-        {/* PRODUCTS */}
-        {tab==="products" && <>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px"}}>
-            <h2 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"36px",letterSpacing:"2px",margin:0}}>PRODUTOS</h2>
-            <button style={S.btn("primary")} onClick={()=>openPF()}>+ Novo Produto</button>
-          </div>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(270px,1fr))",gap:"16px"}}>
-            {products.map(p=>(
-              <div key={p.id} style={{...S.card,opacity:p.active===false?.5:1,transition:"opacity .2s"}}>
-                {p.images?.[0] && <img src={p.images[0]} alt={p.name} style={{width:"100%",height:"180px",objectFit:"cover",borderRadius:"10px",marginBottom:"14px"}}/>}
-                <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"20px",letterSpacing:"1px",marginBottom:"4px"}}>{p.name}</div>
-                <div style={{color:"#444",fontSize:"12px",fontWeight:600,marginBottom:"10px",textTransform:"uppercase",letterSpacing:".8px"}}>{p.category}</div>
-                <div style={{color:"#AAFF00",fontWeight:700,fontSize:"18px",marginBottom:"12px"}}>R$ {(p.price||0).toFixed(2)}</div>
-                <div style={{display:"flex",gap:"4px",flexWrap:"wrap",marginBottom:"14px"}}>
-                  {ALL_SIZES.map(s=>{
-                    const a=(p.availableSizes||[]).includes(s);
-                    return <span key={s} style={{padding:"3px 9px",borderRadius:"6px",fontSize:"11px",fontWeight:700,background:a?"rgba(170,255,0,.15)":"transparent",color:a?"#AAFF00":"#2e2e2e",border:`1px solid ${a?"rgba(170,255,0,.35)":"#222"}`}}>{s}</span>;
-                  })}
-                </div>
-                <div style={{display:"flex",gap:"8px"}}>
-                  <button style={{...S.btn("secondary"),flex:1,padding:"9px",fontSize:"13px"}} onClick={()=>openPF(p)}>✏️ Editar</button>
-                  <button style={{...S.btn("danger"),padding:"9px 14px",fontSize:"13px"}} onClick={()=>delProduct(p.id)}>🗑️</button>
-                </div>
-                {p.active===false && <div style={{color:"#FF5555",fontSize:"11px",fontWeight:700,textAlign:"center",marginTop:"10px",textTransform:"uppercase",letterSpacing:"1px"}}>● Inativo</div>}
-              </div>
-            ))}
-          </div>
-        </>}
-
-        {/* SETTINGS */}
-        {tab==="settings" && <>
-          <h2 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"36px",letterSpacing:"2px",marginBottom:"24px"}}>CONFIGURAÇÕES</h2>
-          <div style={{maxWidth:"500px",display:"flex",flexDirection:"column",gap:"16px"}}>
-            <div style={S.card}>
-              <h3 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"22px",letterSpacing:"1px",marginBottom:"20px",color:"#888"}}>DADOS DA LOJA</h3>
-              <div style={{marginBottom:"16px"}}>
-                <label style={S.label}>Nome da Loja</label>
-                <input style={S.input} value={cfgEdit?cfgForm.storeName:config.storeName} disabled={!cfgEdit} onChange={e=>setCfgForm({...cfgForm,storeName:e.target.value})} />
-              </div>
-              <div style={{marginBottom:"24px"}}>
-                <label style={S.label}>WhatsApp (com DDI — ex: 5514999999999)</label>
-                <input style={S.input} value={cfgEdit?cfgForm.whatsapp:config.whatsapp} disabled={!cfgEdit} onChange={e=>setCfgForm({...cfgForm,whatsapp:e.target.value})} placeholder="5514999999999" />
-                <p style={{color:"#444",fontSize:"12px",marginTop:"6px"}}>Os pedidos serão encaminhados para este número no WhatsApp.</p>
-              </div>
-              <div style={{display:"flex",gap:"8px"}}>
-                {!cfgEdit
-                  ? <button style={S.btn("primary")} onClick={()=>{setCfgEdit(true);setCfgForm({...config});}}>Editar</button>
-                  : <><button style={S.btn("primary")} onClick={()=>{saveConfig(cfgForm);setCfgEdit(false);}}>Salvar</button>
-                     <button style={S.btn("secondary")} onClick={()=>setCfgEdit(false)}>Cancelar</button></>
-                }
-              </div>
-            </div>
-            <div style={S.card}>
-              <h3 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"22px",letterSpacing:"1px",marginBottom:"14px",color:"#888"}}>ACESSO ADMIN</h3>
-              <div style={{color:"#555",fontSize:"13px",lineHeight:"2"}}>
-                <p>Usuário: <strong style={{color:"#fff",fontFamily:"monospace"}}>admin</strong></p>
-                <p>Senha: <strong style={{color:"#fff",fontFamily:"monospace"}}>tshirt2024</strong></p>
-                <p style={{color:"#333",fontSize:"11px",marginTop:"8px"}}>Para alterar as credenciais, edite as constantes no código-fonte.</p>
-              </div>
-            </div>
-            <div style={S.card}>
-              <h3 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"22px",letterSpacing:"1px",marginBottom:"14px",color:"#888"}}>BANCO DE DADOS</h3>
-              <div style={{color:"#555",fontSize:"13px",lineHeight:"2"}}>
-                <p>✅ <strong style={{color:"#AAFF00"}}>Ativo</strong> — Dados salvos automaticamente</p>
-                <p>📦 Usando armazenamento persistente local</p>
-                <p>🔄 Sincronizado a cada operação</p>
-              </div>
-            </div>
-          </div>
-        </>}
-      </div>
-
-      {/* Product Form Modal */}
-      {showPForm && (
-        <div style={S.overlay} onClick={e=>e.target===e.currentTarget&&setShowPForm(false)}>
-          <div style={{...S.modal,maxWidth:"580px"}}>
-            <div style={{padding:"28px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"24px"}}>
-                <h3 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"30px",letterSpacing:"2px",margin:0}}>{editProd?"EDITAR PRODUTO":"NOVO PRODUTO"}</h3>
-                <button onClick={()=>setShowPForm(false)} style={{background:"none",border:"none",color:"#555",fontSize:"28px",cursor:"pointer",lineHeight:1}}>×</button>
-              </div>
-              <div style={{display:"flex",flexDirection:"column",gap:"16px"}}>
-                <div>
-                  <label style={S.label}>Nome *</label>
-                  <input style={S.input} value={pForm.name||""} onChange={e=>setPForm({...pForm,name:e.target.value})} placeholder="Ex: Classic Black Tee" />
-                </div>
-                <div>
-                  <label style={S.label}>Descrição</label>
-                  <textarea style={{...S.input,minHeight:"80px",resize:"vertical"}} value={pForm.description||""} onChange={e=>setPForm({...pForm,description:e.target.value})} placeholder="Descreva a camiseta..." />
-                </div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px"}}>
-                  <div>
-                    <label style={S.label}>Preço (R$) *</label>
-                    <input style={S.input} type="number" step="0.01" value={pForm.price||""} onChange={e=>setPForm({...pForm,price:e.target.value})} placeholder="59.90" />
-                  </div>
-                  <div>
-                    <label style={S.label}>Categoria</label>
-                    <input style={S.input} value={pForm.category||""} onChange={e=>setPForm({...pForm,category:e.target.value})} placeholder="Ex: Básico, Streetwear..." />
-                  </div>
-                </div>
-                <div>
-                  <label style={S.label}>URLs das Fotos (uma por linha)</label>
-                  <textarea style={{...S.input,minHeight:"90px",resize:"vertical",fontFamily:"monospace",fontSize:"12px"}} value={pForm.imagesText||""} onChange={e=>setPForm({...pForm,imagesText:e.target.value})} placeholder={"https://site.com/foto1.jpg\nhttps://site.com/foto2.jpg"} />
-                </div>
-                <div>
-                  <label style={S.label}>Tamanhos Disponíveis</label>
-                  <div style={{display:"flex",gap:"8px",flexWrap:"wrap",marginTop:"4px"}}>
-                    {ALL_SIZES.map(s=>{
-                      const a=(pForm.availableSizes||[]).includes(s);
-                      return <button key={s} onClick={()=>togglePSize(s)} style={{width:"52px",height:"52px",borderRadius:"10px",border:`2px solid ${a?"#AAFF00":"#2e2e2e"}`,background:a?"rgba(170,255,0,.15)":"transparent",color:a?"#AAFF00":"#444",fontWeight:700,fontSize:"15px",cursor:"pointer",transition:"all .15s",fontFamily:"'DM Sans',sans-serif"}}>{s}</button>;
-                    })}
-                  </div>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                  <input type="checkbox" id="active" checked={pForm.active!==false} onChange={e=>setPForm({...pForm,active:e.target.checked})} style={{width:"18px",height:"18px",accentColor:"#AAFF00",cursor:"pointer"}} />
-                  <label htmlFor="active" style={{color:"#777",fontSize:"14px",cursor:"pointer"}}>Produto ativo (visível na loja)</label>
-                </div>
-                <div style={{display:"flex",gap:"10px",paddingTop:"8px"}}>
-                  <button style={{...S.btn("primary"),flex:1,padding:"14px"}} onClick={savePF}>SALVAR PRODUTO</button>
-                  <button style={{...S.btn("secondary"),padding:"14px 20px"}} onClick={()=>setShowPForm(false)}>Cancelar</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  /* ═══════════════════════════════════
-     STORE FRONT
-  ═══════════════════════════════════ */
-  return (
-    <div style={{minHeight:"100vh",background:"#0a0a0a",fontFamily:"'DM Sans',sans-serif",color:"#fff"}}>
-      {/* HEADER */}
-      <header style={{background:"rgba(10,10,10,.95)",backdropFilter:"blur(12px)",borderBottom:"1px solid #1a1a1a",padding:"0 24px",height:"68px",display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:50}}>
-        <div style={{display:"flex",alignItems:"center",gap:"12px"}}>
-          <span style={{fontSize:"24px"}}>👕</span>
-          <h1 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"30px",letterSpacing:"4px",color:"#AAFF00",margin:0}}>{config.storeName||"TSHIRT STORE"}</h1>
-        </div>
-        <div style={{display:"flex",gap:"10px",alignItems:"center"}}>
-          <div style={{position:"relative"}}>
-            <input value={searchQ} onChange={e=>setSearchQ(e.target.value)} placeholder="🔍 Buscar..." style={{...S.input,width:"200px",padding:"9px 14px",fontSize:"13px"}} />
-          </div>
-          <button onClick={()=>setView("admin-login")} title="Painel Admin" style={{...S.btn("secondary"),padding:"9px 14px",fontSize:"14px"}}>⚙️</button>
-        </div>
-      </header>
-
-      {/* HERO */}
-      <div style={{background:"linear-gradient(135deg,#0f1a00 0%,#0a0a0a 50%)",padding:"48px 24px",textAlign:"center",borderBottom:"1px solid #1a1a1a"}}>
-        <div style={{fontSize:"11px",fontWeight:700,letterSpacing:"4px",color:"#AAFF00",textTransform:"uppercase",marginBottom:"12px"}}>Nova Coleção</div>
-        <h2 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"clamp(36px,8vw,72px)",letterSpacing:"4px",margin:"0 0 12px",lineHeight:1}}>ESTILO QUE FALA</h2>
-        <p style={{color:"#555",fontSize:"16px",maxWidth:"400px",margin:"0 auto"}}>Camisetas premium com personalidade. Feitas para quem não passa despercebido.</p>
-      </div>
-
-      {/* CATEGORY FILTER */}
-      <div style={{padding:"16px 24px",display:"flex",gap:"8px",overflowX:"auto",borderBottom:"1px solid #141414",scrollbarWidth:"none"}}>
-        {cats.map(c=>(
-          <button key={c} onClick={()=>setFilterCat(c)} style={{padding:"8px 18px",borderRadius:"99px",border:`1px solid ${filterCat===c?"#AAFF00":"#1e1e1e"}`,background:filterCat===c?"#AAFF00":"transparent",color:filterCat===c?"#000":"#555",fontWeight:700,fontSize:"13px",cursor:"pointer",whiteSpace:"nowrap",transition:"all .15s",fontFamily:"'DM Sans',sans-serif"}}>
-            {c}
-          </button>
-        ))}
-      </div>
-
-      {/* PRODUCT GRID */}
-      <div style={{padding:"28px 24px",maxWidth:"1400px",margin:"0 auto"}}>
-        {displayed.length===0
-          ? <div style={{textAlign:"center",padding:"80px 24px",color:"#333"}}>
-              <div style={{fontSize:"64px",marginBottom:"16px"}}>👕</div>
-              <p style={{fontSize:"18px"}}>Nenhum produto encontrado</p>
-            </div>
-          : <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(255px,1fr))",gap:"20px"}}>
-              {displayed.map(p=>(
-                <div key={p.id} className="prod-card" onClick={()=>openProd(p)} style={{background:"#111",borderRadius:"18px",overflow:"hidden",cursor:"pointer",border:"1px solid #1a1a1a",transition:"all .25s"}}>
-                  <div style={{position:"relative",paddingTop:"105%",background:"#1a1a1a",overflow:"hidden"}}>
-                    {p.images?.[0]
-                      ? <img src={p.images[0]} alt={p.name} style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",transition:"transform .4s"}} className="prod-img"/>
-                      : <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"64px"}}>👕</div>
-                    }
-                    {p.images?.length>1 && <div style={{position:"absolute",bottom:"10px",right:"10px",background:"rgba(0,0,0,.75)",padding:"3px 9px",borderRadius:"99px",fontSize:"11px",color:"#fff",fontWeight:600}}>+{p.images.length-1} fotos</div>}
-                    <div style={{position:"absolute",top:"10px",left:"10px",background:"#AAFF00",color:"#000",fontSize:"11px",fontWeight:700,padding:"3px 10px",borderRadius:"6px",textTransform:"uppercase",letterSpacing:".8px"}}>{p.category}</div>
-                  </div>
-                  <div style={{padding:"16px"}}>
-                    <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"20px",letterSpacing:"1px",marginBottom:"10px"}}>{p.name}</div>
-                    <div style={{display:"flex",gap:"4px",flexWrap:"wrap",marginBottom:"12px"}}>
-                      {ALL_SIZES.map(s=>{
-                        const a=(p.availableSizes||[]).includes(s);
-                        return <span key={s} title={a?"Disponível":"Indisponível"} style={{padding:"3px 8px",borderRadius:"5px",fontSize:"11px",fontWeight:700,background:a?"rgba(170,255,0,.15)":"transparent",color:a?"#AAFF00":"#252525",border:`1px solid ${a?"rgba(170,255,0,.3)":"#1e1e1e"}`,textDecoration:a?"none":"line-through"}}>{s}</span>;
-                      })}
-                    </div>
-                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                      <span style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"22px",letterSpacing:"1px",color:"#AAFF00"}}>R$ {(p.price||0).toFixed(2)}</span>
-                      <span style={{fontSize:"12px",color:"#333",fontWeight:600}}>Ver →</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-        }
-      </div>
-
-      {/* Footer */}
-      <div style={{borderTop:"1px solid #141414",padding:"24px",textAlign:"center",color:"#333",fontSize:"12px",marginTop:"24px"}}>
-        {config.storeName} · Todos os direitos reservados
-      </div>
-
-      {/* ── PRODUCT MODAL ── */}
-      {selProd && step===null && (
-        <div style={S.overlay} onClick={e=>e.target===e.currentTarget&&closeProd()}>
-          <div style={{...S.modal,maxWidth:"860px"}}>
-            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",minHeight:"480px"}}>
-              {/* Gallery */}
-              <div style={{position:"relative",background:"#0f0f0f",borderRadius:"20px 0 0 20px",overflow:"hidden"}}>
-                {selProd.images?.[imgIdx]
-                  ? <img src={selProd.images[imgIdx]} alt="" style={{width:"100%",height:"100%",objectFit:"cover",minHeight:"420px"}}/>
-                  : <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"420px",fontSize:"72px"}}>👕</div>
-                }
-                {selProd.images?.length>1 && <>
-                  <button onClick={()=>setImgIdx(i=>(i-1+selProd.images.length)%selProd.images.length)} style={{position:"absolute",left:"10px",top:"50%",transform:"translateY(-50%)",background:"rgba(0,0,0,.8)",border:"none",color:"#fff",width:"38px",height:"38px",borderRadius:"50%",cursor:"pointer",fontSize:"20px",display:"flex",alignItems:"center",justifyContent:"center"}}>‹</button>
-                  <button onClick={()=>setImgIdx(i=>(i+1)%selProd.images.length)} style={{position:"absolute",right:"10px",top:"50%",transform:"translateY(-50%)",background:"rgba(0,0,0,.8)",border:"none",color:"#fff",width:"38px",height:"38px",borderRadius:"50%",cursor:"pointer",fontSize:"20px",display:"flex",alignItems:"center",justifyContent:"center"}}>›</button>
-                  <div style={{position:"absolute",bottom:"14px",left:"50%",transform:"translateX(-50%)",display:"flex",gap:"6px"}}>
-                    {selProd.images.map((_,i)=>(
-                      <div key={i} onClick={()=>setImgIdx(i)} style={{width:"8px",height:"8px",borderRadius:"50%",background:i===imgIdx?"#AAFF00":"rgba(255,255,255,.25)",cursor:"pointer",transition:"background .2s"}}/>
-                    ))}
-                  </div>
-                </>}
-              </div>
-              {/* Info */}
-              <div style={{padding:"28px",display:"flex",flexDirection:"column"}}>
-                <button onClick={closeProd} style={{alignSelf:"flex-end",background:"none",border:"none",color:"#444",fontSize:"28px",cursor:"pointer",lineHeight:1}}>×</button>
-                <div style={{fontSize:"11px",fontWeight:700,letterSpacing:"2px",color:"#AAFF00",textTransform:"uppercase",marginBottom:"8px"}}>{selProd.category}</div>
-                <h2 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"34px",letterSpacing:"2px",margin:"0 0 10px"}}>{selProd.name}</h2>
-                <p style={{color:"#555",fontSize:"14px",lineHeight:"1.7",marginBottom:"20px"}}>{selProd.description}</p>
-                <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"30px",color:"#AAFF00",letterSpacing:"1px",marginBottom:"24px"}}>R$ {(selProd.price||0).toFixed(2)}</div>
-                <label style={{...S.label,marginBottom:"14px"}}>Selecione o Tamanho</label>
-                <div style={{display:"flex",gap:"8px",flexWrap:"wrap",marginBottom:"24px"}}>
-                  {ALL_SIZES.map(s=>{
-                    const a=(selProd.availableSizes||[]).includes(s);
-                    const sel=selSize===s;
-                    return <button key={s} onClick={()=>a&&setSelSize(s)} disabled={!a} title={!a?"Indisponível":""} style={{width:"54px",height:"54px",borderRadius:"10px",border:`2px solid ${sel?"#AAFF00":a?"rgba(170,255,0,.35)":"#1e1e1e"}`,background:sel?"#AAFF00":a?"rgba(170,255,0,.08)":"transparent",color:sel?"#000":a?"#AAFF00":"#252525",fontWeight:700,fontSize:"14px",cursor:a?"pointer":"not-allowed",transition:"all .15s",fontFamily:"'DM Sans',sans-serif",textDecoration:!a?"line-through":"none"}}>{s}</button>;
-                  })}
-                </div>
-                {!selSize && <p style={{color:"#333",fontSize:"13px",marginBottom:"16px"}}>← Selecione um tamanho para continuar</p>}
-                <button onClick={placeOrder} disabled={!selSize} style={{...S.btn("primary"),opacity:selSize?1:.3,marginTop:"auto",padding:"15px",fontSize:"16px"}}>
-                  🛒 FAZER PEDIDO
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── ORDER FORM ── */}
-      {selProd && step==="form" && (
-        <div style={S.overlay} onClick={e=>e.target===e.currentTarget&&closeProd()}>
-          <div style={{...S.modal,maxWidth:"460px"}}>
-            <div style={{padding:"32px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"8px"}}>
-                <h3 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"32px",letterSpacing:"2px",margin:0}}>FINALIZAR PEDIDO</h3>
-                <button onClick={closeProd} style={{background:"none",border:"none",color:"#444",fontSize:"28px",cursor:"pointer"}}>×</button>
-              </div>
-              <p style={{color:"#444",fontSize:"13px",marginBottom:"24px"}}>Confirme seus dados para enviar o pedido via WhatsApp</p>
-
-              <div style={{...S.card,marginBottom:"24px",display:"flex",gap:"14px",alignItems:"center"}}>
-                {selProd.images?.[0] && <img src={selProd.images[0]} alt="" style={{width:"64px",height:"64px",objectFit:"cover",borderRadius:"8px",flexShrink:0}}/>}
-                <div>
-                  <div style={{fontWeight:700,fontSize:"15px"}}>{selProd.name}</div>
-                  <div style={{color:"#555",fontSize:"13px",marginTop:"2px"}}>Tamanho: <strong style={{color:"#AAFF00"}}>{selSize}</strong></div>
-                  <div style={{color:"#AAFF00",fontWeight:700,fontSize:"17px",marginTop:"2px"}}>R$ {(selProd.price||0).toFixed(2)}</div>
-                </div>
-              </div>
-
-              <div style={{marginBottom:"16px"}}>
-                <label style={S.label}>Seu Nome *</label>
-                <input style={S.input} value={custName} onChange={e=>setCustName(e.target.value)} placeholder="Digite seu nome completo" onKeyDown={e=>e.key==="Enter"&&confirmOrder()} autoFocus />
-              </div>
-              <div style={{marginBottom:"28px"}}>
-                <label style={S.label}>Seu WhatsApp (opcional)</label>
-                <input style={S.input} value={custPhone} onChange={e=>setCustPhone(e.target.value)} placeholder="(11) 99999-9999" />
-              </div>
-              <button onClick={confirmOrder} disabled={!custName.trim()} style={{...S.btn("primary"),width:"100%",padding:"15px",fontSize:"16px",opacity:custName.trim()?1:.35}}>
-                ✅ CONFIRMAR E ENVIAR VIA WHATSAPP
-              </button>
-              <p style={{textAlign:"center",color:"#333",fontSize:"12px",marginTop:"12px"}}>O pedido será enviado automaticamente para o nosso WhatsApp 💚</p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── SUCCESS ── */}
-      {step==="success" && (
-        <div style={S.overlay}>
-          <div style={{...S.modal,maxWidth:"440px",textAlign:"center",padding:"52px 36px"}}>
-            <div style={{fontSize:"72px",marginBottom:"16px",animation:"tada .6s ease"}}>🎉</div>
-            <h2 style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"44px",letterSpacing:"3px",color:"#AAFF00",margin:"0 0 8px"}}>PEDIDO ENVIADO!</h2>
-            <p style={{color:"#777",marginBottom:"6px"}}>Obrigado, <strong style={{color:"#fff"}}>{custName}</strong>!</p>
-            <p style={{color:"#444",fontSize:"14px",lineHeight:"1.7",marginBottom:"32px"}}>Seu pedido foi enviado via WhatsApp. Nossa equipe vai confirmar em breve. 💚</p>
-            <div style={{...S.card,marginBottom:"28px",textAlign:"left"}}>
-              <div style={{color:"#444",fontSize:"11px",fontWeight:700,letterSpacing:"1px",textTransform:"uppercase",marginBottom:"10px"}}>Resumo</div>
-              {selProd?.images?.[0] && <img src={selProd.images[0]} alt="" style={{width:"100%",height:"140px",objectFit:"cover",borderRadius:"8px",marginBottom:"12px"}}/>}
-              <div style={{fontWeight:700,fontSize:"15px"}}>{selProd?.name}</div>
-              <div style={{color:"#555",fontSize:"13px",marginTop:"3px"}}>Tamanho: <strong style={{color:"#AAFF00"}}>{selSize}</strong></div>
-              <div style={{color:"#AAFF00",fontWeight:700,fontSize:"20px",marginTop:"4px"}}>R$ {(selProd?.price||0).toFixed(2)}</div>
-            </div>
-            <button onClick={closeProd} style={{...S.btn("primary"),width:"100%",padding:"14px",fontSize:"16px"}}>CONTINUAR COMPRANDO</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+function openProd(id) {
+  selected = products.find(p=>p.id==id);
+  document.getElementById("m-name").innerText = selected.name;
+  document.getElementById("m-price").innerText = "R$ "+selected.price;
+  document.getElementById("modal").style.display="flex";
 }
 
-/* ── CSS Injection ─────────────────────────────────────────── */
-function injectCSS() {
-  if (document.getElementById("ts-styles")) return;
-  const s = document.createElement("style");
-  s.id = "ts-styles";
-  s.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&display=swap');
-    * { box-sizing: border-box; }
-    body { margin: 0; background: #0a0a0a; }
-    ::-webkit-scrollbar { width: 4px; height: 4px; }
-    ::-webkit-scrollbar-track { background: #111; }
-    ::-webkit-scrollbar-thumb { background: #AAFF00; border-radius: 2px; }
-    .prod-card:hover { transform: translateY(-5px) !important; border-color: #2e2e2e !important; box-shadow: 0 20px 40px rgba(0,0,0,.5); }
-    .prod-card:hover .prod-img { transform: scale(1.07); }
-    @keyframes tada {
-      0%   { transform: scale(1); }
-      10%  { transform: scale(.9) rotate(-3deg); }
-      20%  { transform: scale(.9) rotate(-3deg); }
-      30%  { transform: scale(1.1) rotate(3deg); }
-      50%  { transform: scale(1.1) rotate(3deg); }
-      70%  { transform: scale(1.05) rotate(0deg); }
-      90%  { transform: scale(1.05) rotate(0deg); }
-      100% { transform: scale(1) rotate(0deg); }
-    }
-  `;
-  document.head.appendChild(s);
+function closeModal() {
+  document.getElementById("modal").style.display="none";
 }
+
+function order() {
+  const size = document.getElementById("m-size").value;
+  const name = document.getElementById("m-client").value;
+
+  if(!size || !name) return alert("Preencha");
+
+  const o = {name, size, product:selected.name, price:selected.price};
+  orders.unshift(o);
+  save();
+
+  const msg = `Pedido:
+${selected.name}
+Tam: ${size}
+Cliente: ${name}
+R$ ${selected.price}`;
+
+  window.open("https://wa.me/?text="+encodeURIComponent(msg));
+
+  closeModal();
+  renderOrders();
+}
+
+function openAdmin() {
+  document.getElementById("admin").style.display="flex";
+}
+
+function login() {
+  const u = document.getElementById("user").value;
+  const p = document.getElementById("pass").value;
+
+  if(u==="admin" && p==="1234"){
+    document.getElementById("admin").style.display="none";
+    document.getElementById("panel").style.display="flex";
+    renderAdmin();
+  } else alert("Erro");
+}
+
+function closePanel(){
+  document.getElementById("panel").style.display="none";
+}
+
+function addProduct() {
+  const name = document.getElementById("p-name").value;
+  const price = document.getElementById("p-price").value;
+  const img = document.getElementById("p-img").value;
+
+  const p = {id:Date.now(), name, price, img};
+  products.push(p);
+  save();
+  render();
+  renderAdmin();
+}
+
+function renderAdmin() {
+  const list = document.getElementById("prod-list");
+  list.innerHTML="";
+
+  products.forEach(p=>{
+    list.innerHTML += `
+      <div>
+        ${p.name} - R$ ${p.price}
+        <button onclick="delProd(${p.id})">X</button>
+      </div>
+    `;
+  });
+
+  renderOrders();
+}
+
+function delProd(id){
+  products = products.filter(p=>p.id!=id);
+  save();
+  render();
+  renderAdmin();
+}
+
+function renderOrders(){
+  const el = document.getElementById("orders");
+  el.innerHTML="";
+
+  orders.forEach(o=>{
+    el.innerHTML += `
+      <div>
+        ${o.product} | ${o.size} | ${o.name}
+      </div>
+    `;
+  });
+}
+
+render();
+</script>
+
+</body>
+</html>
